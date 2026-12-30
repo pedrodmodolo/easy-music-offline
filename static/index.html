@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Easy Music Offline</title>
+<style>
+ body{font-family:system-ui,sans-serif;max-width:760px;margin:24px auto;padding:0 16px;line-height:1.45}
+ input[type=url]{width:100%;padding:12px;font-size:16px;box-sizing:border-box}
+ table{width:100%;border-collapse:collapse;margin:12px 0}
+ th,td{border-bottom:1px solid #ddd;padding:8px;text-align:left}
+ td input{width:100%;padding:6px;box-sizing:border-box}
+ button{padding:12px 18px;font-size:16px;margin:6px 6px 6px 0;cursor:pointer}
+ .aviso{background:#fff7e0;border:1px solid #e5c15c;padding:12px;border-radius:8px}
+ .erro{color:#b00020}.ok{color:#137333}
+ select{padding:10px;font-size:16px}
+</style>
+</head>
+<body>
+<h1>Easy Music Offline</h1>
+<p>Cole o link, confira as faixas detectadas pelos capítulos do vídeo e baixe
+tudo num ZIP já cortado, ou o áudio inteiro.</p>
+<p class="aviso"><strong>Uso autorizado:</strong> baixe apenas material seu ou
+que você tenha autorização para baixar. Baixar conteúdo de terceiros pode
+violar os termos do YouTube e direitos autorais.</p>
+
+<label>Link do YouTube
+<input id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+</label>
+<p><label><input id="confirm" type="checkbox">
+Confirmo que o material é meu ou tenho autorização para baixar.</label></p>
+<button id="inspect">Ver faixas</button>
+<p id="status"></p>
+<div id="result"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let current = null;
+function setStatus(msg, cls){ const s=$('status'); s.textContent=msg; s.className=cls||''; }
+
+$('inspect').onclick = async () => {
+  if(!$('confirm').checked){ setStatus('Confirme o uso autorizado primeiro.','erro'); return; }
+  setStatus('Lendo os dados do vídeo…');
+  const r = await fetch('/api/inspect',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({url:$('url').value, confirm_authorized:true})});
+  const d = await r.json();
+  if(!r.ok){ setStatus(d.error||'Erro.','erro'); return; }
+  current = d;
+  setStatus('');
+  let rows = d.tracks.map((t,i)=>`<tr><td>${i+1}</td>
+    <td><input data-i="${i}" value="${t.title.replace(/"/g,'&quot;')}"></td>
+    <td>${t.start_label}</td><td>${t.end_label}</td><td>${t.duration_label}</td></tr>`).join('');
+  $('result').innerHTML = `
+    <h2>${d.title||''}</h2>
+    <p>Artista: ${d.artist||d.uploader||'—'} · Álbum: ${d.album||'—'} · duração ${d.duration_label}
+    ${d.has_chapters?'':'· <strong>sem capítulos: será uma faixa só (áudio inteiro)</strong>'}</p>
+    <table><tr><th>#</th><th>Nome da faixa</th><th>Início</th><th>Fim</th><th>Duração</th></tr>${rows}</table>
+    <label>Qualidade
+      <select id="format">
+        <option value="mp3-128">MP3 128 kbps (menor)</option>
+        <option value="mp3-192" selected>MP3 192 kbps (equilíbrio)</option>
+        <option value="mp3-320">MP3 320 kbps (melhor MP3)</option>
+        <option value="m4a">M4A original (sem reconverter, quando possível)</option>
+      </select></label>
+    <p>
+      <button id="zip">Baixar tudo (ZIP com as faixas)</button>
+      <button id="full">Baixar áudio inteiro</button>
+    </p>
+    <p id="job"></p>`;
+  $('zip').onclick = () => start('zip');
+  $('full').onclick = () => start('full');
+};
+
+async function start(mode){
+  const tracks = current.tracks.map((t,i)=>({...t,
+    title: document.querySelector(`input[data-i="${i}"]`).value}));
+  const job = $('job'); job.textContent = 'Preparando…';
+  const r = await fetch('/api/download',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({url:$('url').value, confirm_authorized:true,
+      format:$('format').value, mode, tracks, video_title:current.title})});
+  const d = await r.json();
+  if(!r.ok){ job.textContent = d.error||'Erro.'; job.className='erro'; return; }
+  const timer = setInterval(async () => {
+    const jr = await fetch('/api/job/'+d.job_id); const j = await jr.json();
+    job.textContent = j.message || j.status;
+    if(j.status==='done'){
+      clearInterval(timer);
+      job.innerHTML = `<span class="ok">Pronto:</span>
+        <a href="${j.download_url}">baixar ${j.filename}</a>
+        (link vale 30 minutos)`;
+    } else if(j.status==='error'){
+      clearInterval(timer); job.className='erro';
+    }
+  }, 2000);
+}
+</script>
+</body>
+</html>
