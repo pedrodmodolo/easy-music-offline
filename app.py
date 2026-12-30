@@ -102,7 +102,11 @@ def inspect_url(url):
         raise RuntimeError("yt-dlp não encontrado no servidor. Instale com: pip install yt-dlp")
     out = run_ytdlp(["-J", "--skip-download"], url)
     if out is None or out.returncode != 0:
-        raise RuntimeError("Não consegui ler esse link agora. Tente de novo em instantes.")
+        detail = ""
+        if out is not None:
+            lines = [l for l in (out.stderr or "").splitlines() if "ERROR" in l]
+            detail = (" Detalhe: " + lines[-1][:300]) if lines else ""
+        raise RuntimeError("Não consegui ler esse link agora. Tente de novo em instantes." + detail)
     info = json.loads(out.stdout)
     return {
         "title": info.get("title"), "uploader": info.get("uploader"),
