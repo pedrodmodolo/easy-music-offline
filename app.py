@@ -76,13 +76,17 @@ def tracks_from_info(info):
         t["duration_label"] = fmt_time(t["duration"])
     return tracks
 
-YT_CLIENTS = [None, "tv", "android_vr", "ios", "mweb", "web_safari"]
+YT_CLIENTS = ["default,mweb", None, "tv", "android_vr", "web_safari"]
 
 def run_ytdlp(args, url, timeout=120):
     """Tenta clientes diferentes: IPs de servidor costumam ser barrados num deles."""
     last = None
     for client in YT_CLIENTS:
-        cmd = ["yt-dlp", "--no-playlist", "--socket-timeout", "30"]
+        cmd = ["yt-dlp", "--no-playlist", "--socket-timeout", "30",
+               "--sleep-requests", "1"]
+        if Path("/opt/bgutil/server").exists():
+            cmd += ["--extractor-args",
+                    "youtubepot-bgutilscript:server_home=/opt/bgutil/server"]
         if client:
             cmd += ["--extractor-args", f"youtube:player_client={client}"]
         cmd += args + [url]
