@@ -18,14 +18,9 @@
 </head>
 <body>
 <h1>Easy Music Offline</h1>
-<p>Cole o link, confira as faixas detectadas pelos capítulos do vídeo e baixe
-tudo num ZIP já cortado, ou o áudio inteiro.</p>
-<p class="aviso"><strong>Uso autorizado:</strong> baixe apenas material seu ou
-que você tenha autorização para baixar. Baixar conteúdo de terceiros pode
-violar os termos do YouTube e direitos autorais.</p>
 
-<label>Link do YouTube
-<input id="url" type="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+<label>Link
+<input id="url" type="url" placeholder="Cole o link" autocomplete="off">
 </label>
 <p><label><input id="confirm" type="checkbox">
 Confirmo que o material é meu ou tenho autorização para baixar.</label></p>
@@ -40,7 +35,7 @@ function setStatus(msg, cls){ const s=$('status'); s.textContent=msg; s.classNam
 
 $('inspect').onclick = async () => {
   if(!$('confirm').checked){ setStatus('Confirme o uso autorizado primeiro.','erro'); return; }
-  setStatus('Lendo os dados do vídeo…');
+  setStatus('Lendo…');
   const r = await fetch('/api/inspect',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({url:$('url').value, confirm_authorized:true})});
   const d = await r.json();
@@ -53,7 +48,7 @@ $('inspect').onclick = async () => {
   $('result').innerHTML = `
     <h2>${d.title||''}</h2>
     <p>Artista: ${d.artist||d.uploader||'—'} · Álbum: ${d.album||'—'} · duração ${d.duration_label}
-    ${d.has_chapters?'':'· <strong>sem capítulos: será uma faixa só (áudio inteiro)</strong>'}</p>
+    ${d.has_chapters?'':''}</p>
     <table><tr><th>#</th><th>Nome da faixa</th><th>Início</th><th>Fim</th><th>Duração</th></tr>${rows}</table>
     <label>Qualidade
       <select id="format">
@@ -87,7 +82,7 @@ async function start(mode){
       clearInterval(timer);
       job.innerHTML = `<span class="ok">Pronto:</span>
         <a href="${j.download_url}">baixar ${j.filename}</a>
-        (link vale 30 minutos)`;
+        `;
     } else if(j.status==='error'){
       clearInterval(timer); job.className='erro';
     }
