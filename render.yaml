@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: easy-music-offline
+    runtime: docker
+    plan: free
+    autoDeploy: true
