@@ -76,14 +76,29 @@ def tracks_from_info(info):
         t["duration_label"] = fmt_time(t["duration"])
     return tracks
 
+YT_CLIENTS = [None, "tv", "android_vr", "ios", "mweb", "web_safari"]
+
+def run_ytdlp(args, url, timeout=120):
+    """Tenta clientes diferentes: IPs de servidor costumam ser barrados num deles."""
+    last = None
+    for client in YT_CLIENTS:
+        cmd = ["yt-dlp", "--no-playlist", "--socket-timeout", "30"]
+        if client:
+            cmd += ["--extractor-args", f"youtube:player_client={client}"]
+        cmd += args + [url]
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if out.returncode == 0:
+            return out
+        last = out
+        print(f"yt-dlp client={client} rc={out.returncode}: {(out.stderr or '')[-500:]}", flush=True)
+    return last
+
 def inspect_url(url):
     if not shutil.which("yt-dlp"):
         raise RuntimeError("yt-dlp não encontrado no servidor. Instale com: pip install yt-dlp")
-    out = subprocess.run(
-        ["yt-dlp", "-J", "--no-playlist", "--skip-download", url],
-        capture_output=True, text=True, timeout=120)
-    if out.returncode != 0:
-        raise RuntimeError("Não consegui ler esse link. Confira se o vídeo existe e está acessível.")
+    out = run_ytdlp(["-J", "--skip-download"], url)
+    if out is None or out.returncode != 0:
+        raise RuntimeError("Não consegui ler esse link agora. Tente de novo em instantes.")
     info = json.loads(out.stdout)
     return {
         "title": info.get("title"), "uploader": info.get("uploader"),
@@ -100,14 +115,14 @@ def download_audio(url, fmt_key, dest_dir):
     fmt = FORMATS[fmt_key]
     tmpl = str(dest_dir / "audio.%(ext)s")
     if fmt["ext"] == "m4a":
-        cmd = ["yt-dlp", "--no-playlist", "-f", "bestaudio[ext=m4a]/bestaudio",
-               "-x", "--audio-format", "m4a", "-o", tmpl, url]
+        args = ["-f", "bestaudio[ext=m4a]/bestaudio",
+                "-x", "--audio-format", "m4a", "-o", tmpl]
     else:
-        cmd = ["yt-dlp", "--no-playlist", "-f", "bestaudio/best",
-               "-x", "--audio-format", "mp3",
-               "--audio-quality", fmt["bitrate"] + "K", "-o", tmpl, url]
-    out = subprocess.run(cmd, capture_output=True, text=True, timeout=3600)
-    if out.returncode != 0:
+        args = ["-f", "bestaudio/best",
+                "-x", "--audio-format", "mp3",
+                "--audio-quality", fmt["bitrate"] + "K", "-o", tmpl]
+    out = run_ytdlp(args, url, timeout=3600)
+    if out is None or out.returncode != 0:
         raise RuntimeError("Falha ao baixar o áudio desse vídeo.")
     files = sorted(dest_dir.glob("audio.*"))
     if not files:
@@ -311,6 +326,9 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             return self.send_json({"error": "Pedido inválido."}, 400)
         url = str(data.get("url") or "").strip()
+        m = re.search(r"(?:youtu\.be/|youtube\.com/(?:watch\?v=|shorts/|live/|embed/))([\w-]{6,})", url)
+        if m:
+            url = "https://www.youtube.com/watch?v=" + m.group(1)
         if not data.get("confirm_authorized"):
             return self.send_json({"error":
                 "Confirme que o material é seu ou que você tem autorização para baixar."}, 400)
